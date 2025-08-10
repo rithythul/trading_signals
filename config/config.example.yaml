@@ -1,0 +1,86 @@
+# Trading Signals Configuration - Extended Example
+
+symbols:
+  # Current stocks
+  CDE:
+    name: "Coeur Mining Inc"
+    trailing_stop_percent: 0.725
+  AGQ:
+    name: "ProShares Ultra Silver"
+    trailing_stop_percent: 0.624
+  SPY:
+    name: "SPDR S&P 500 ETF Trust"
+    trailing_stop_percent: 0.806
+  GLD:
+    name: "SPDR Gold Trust"
+    trailing_stop_percent: 0.894
+
+  # 🪙 CRYPTOCURRENCIES (24/7 trading - more volatile, tighter stops recommended)
+  BTC-USD:
+    name: "Bitcoin"
+    trailing_stop_percent: 0.85   # 15% stop loss (crypto is volatile)
+  ETH-USD:
+    name: "Ethereum"
+    trailing_stop_percent: 0.82   # 18% stop loss
+  SOL-USD:
+    name: "Solana" 
+    trailing_stop_percent: 0.80   # 20% stop loss (more volatile altcoin)
+  
+  # 📈 POPULAR STOCKS
+  AAPL:
+    name: "Apple Inc"
+    trailing_stop_percent: 0.90   # 10% stop loss (stable stock)
+  TSLA:
+    name: "Tesla Inc"
+    trailing_stop_percent: 0.85   # 15% stop loss (volatile)
+  NVDA:
+    name: "NVIDIA Corporation"
+    trailing_stop_percent: 0.87   # 13% stop loss
+  
+  # 🏦 SECTOR ETFs  
+  QQQ:
+    name: "Invesco QQQ Trust (NASDAQ)"
+    trailing_stop_percent: 0.88   # 12% stop loss
+  XLF:
+    name: "Financial Select Sector SPDR Fund"
+    trailing_stop_percent: 0.85   # 15% stop loss
+  
+  # 🌍 FOREX (24/5 trading)
+  EURUSD=X:
+    name: "Euro/US Dollar"
+    trailing_stop_percent: 0.98   # 2% stop loss (forex moves in smaller ranges)
+  
+  # 🛢️ COMMODITIES
+  CL=F:
+    name: "Crude Oil Futures"
+    trailing_stop_percent: 0.88   # 12% stop loss
+  GC=F:
+    name: "Gold Futures"
+    trailing_stop_percent: 0.92   # 8% stop loss
+
+# Market Psychology Engine Parameters
+psychology_engine:
+  profit_target_percent: 0.15  # 15% profit target
+  volume_factor: 1.5           # Panic volume threshold (1.5x average)
+  wick_percent: 0.4            # Absorption wick threshold (40% of candle range)
+
+# Data Fetching Configuration
+data:
+  fetch_period: "60d"          # Yahoo Finance period parameter
+  fetch_interval: "1h"         # Yahoo Finance interval parameter
+  min_candles: 20              # Minimum candles required for analysis
+  sma_period: 20               # Simple Moving Average period
+
+# Logging Configuration
+logging:
+  log_file: "multi_symbol_signals.log"
+  max_file_size_mb: 10
+  backup_count: 5
+
+# Notification Settings
+notifications:
+  telegram:
+    enabled: true
+    parse_mode: "HTML"
+  console:
+    enabled: true

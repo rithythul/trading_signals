@@ -1,0 +1,72 @@
+# Trading Signals Configuration
+
+symbols:
+  # Traditional Assets
+  CDE:
+    name: "Coeur Mining Inc"
+    trailing_stop_percent: 0.725
+  AGQ:
+    name: "ProShares Ultra Silver"
+    trailing_stop_percent: 0.624
+  SPY:
+    name: "SPDR S&P 500 ETF Trust"
+    trailing_stop_percent: 0.806
+  GLD:
+    name: "SPDR Gold Trust"
+    trailing_stop_percent: 0.894
+  
+  # Cryptocurrencies (24/7 trading - more volatile)
+  BTC-USD:
+    name: "Bitcoin"
+    trailing_stop_percent: 0.85
+  ETH-USD:
+    name: "Ethereum"
+    trailing_stop_percent: 0.83
+  SOL-USD:
+    name: "Solana"
+    trailing_stop_percent: 0.80
+  BNB-USD:
+    name: "Binance Coin"
+    trailing_stop_percent: 0.82
+  DOT-USD:
+    name: "Polkadot"
+    trailing_stop_percent: 0.80
+  SEI-USD:
+    name: "Sei Network"
+    trailing_stop_percent: 0.75
+  NEAR-USD:
+    name: "NEAR Protocol"
+    trailing_stop_percent: 0.78
+  MX-USD:
+    name: "MX Token"
+    trailing_stop_percent: 0.75
+  LDO-USD:
+    name: "Lido DAO"
+    trailing_stop_percent: 0.77
+
+# Market Psychology Engine Parameters
+psychology_engine:
+  profit_target_percent: 0.15  # 15% profit target
+  volume_factor: 1.5           # Panic volume threshold (1.5x average)
+  wick_percent: 0.4            # Absorption wick threshold (40% of candle range)
+
+# Data Fetching Configuration
+data:
+  fetch_period: "60d"          # Yahoo Finance period parameter
+  fetch_interval: "1h"         # Yahoo Finance interval parameter
+  min_candles: 20              # Minimum candles required for analysis
+  sma_period: 20               # Simple Moving Average period
+
+# Logging Configuration
+logging:
+  log_file: "multi_symbol_signals.log"
+  max_file_size_mb: 10
+  backup_count: 5
+
+# Notification Settings
+notifications:
+  telegram:
+    enabled: true
+    parse_mode: "HTML"
+  console:
+    enabled: true

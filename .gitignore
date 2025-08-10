@@ -1,0 +1,422 @@
+# ==================== PYTHON ====================
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+cover/
+
+# Translations
+*.mo
+*.pot
+
+# Django stuff:
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Flask stuff:
+instance/
+.webassets-cache
+
+# Scrapy stuff:
+.scrapy
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+.pybuilder/
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# poetry
+poetry.lock
+
+# pdm
+.pdm.toml
+
+# PEP 582
+__pypackages__/
+
+# Celery stuff
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# ==================== ENVIRONMENT ====================
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.virtualenv/
+virtualenv/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+!.env.docker.example
+*.env.local
+*.env.development
+*.env.production
+*.env.staging
+
+# ==================== TRADING SPECIFIC ====================
+# Market data
+data/
+market_data/
+historical_data/
+tick_data/
+*.csv
+*.parquet
+*.h5
+*.hdf5
+
+# Trading state and logs
+*.json
+!config/*.json
+!config.example.json
+state/
+trade_state/
+*_trade_state.json
+positions/
+orders/
+executions/
+
+# Backtesting results
+backtest_results/
+backtest_output/
+optimization_results/
+walk_forward_results/
+monte_carlo_results/
+
+# Model files
+models/
+model_weights/
+*.pkl
+*.pickle
+*.joblib
+*.h5
+*.pt
+*.pth
+*.onnx
+*.pb
+saved_models/
+checkpoints/
+
+# Performance reports
+reports/
+performance_reports/
+risk_reports/
+*.pdf
+*.xlsx
+*.xls
+
+# ==================== INFRASTRUCTURE ====================
+# Docker
+*.dockerignore
+docker-compose.override.yml
+docker-compose.*.yml
+!docker-compose.yml
+
+# Kubernetes
+*.kubeconfig
+helm/values-*.yaml
+!helm/values.yaml
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!terraform.tfvars.example
+
+# ==================== CREDENTIALS & SECRETS ====================
+# API Keys and Credentials
+*_api_key*
+*_secret*
+*.pem
+*.key
+*.crt
+*.p12
+credentials/
+secrets/
+.secrets/
+
+# AWS
+.aws/
+aws_credentials
+
+# GCP
+gcp-key.json
+.gcloud/
+
+# Azure
+.azure/
+
+# ==================== LOGS & TEMPORARY ====================
+# Log files
+logs/
+*.log
+*.log.*
+log/
+logging/
+multi_symbol_signals.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Cache
+.cache/
+cache/
+*.cache
+redis_data/
+
+# ==================== IDE & EDITORS ====================
+# VSCode
+.vscode/
+*.code-workspace
+.history/
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.swp
+*.swo
+*.swn
+.vim/
+
+# Emacs
+*~
+\#*\#
+.\#*
+
+# ==================== OPERATING SYSTEM ====================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# Linux
+.directory
+.Trash-*
+.nfs*
+
+# ==================== DATABASE ====================
+# SQLite
+*.sqlite
+*.sqlite3
+*.db
+
+# PostgreSQL
+*.sql
+!migrations/*.sql
+postgres_data/
+
+# Redis
+dump.rdb
+redis_data/
+
+# TimescaleDB
+timescale_data/
+
+# ==================== MONITORING & PROFILING ====================
+# Profiling
+*.prof
+*.lprof
+profile_output/
+.pyinstrument/
+
+# Performance monitoring
+datadog/
+prometheus_data/
+grafana_data/
+
+# ==================== MACHINE LEARNING ====================
+# MLflow
+mlruns/
+mlflow.db
+
+# TensorBoard
+tensorboard_logs/
+.tensorboard/
+
+# Weights & Biases
+wandb/
+
+# ==================== DOCUMENTATION ====================
+# Compiled documentation
+docs/_build/
+docs/build/
+site/
+
+# ==================== TESTING ====================
+# Test outputs
+test_output/
+test_results/
+.benchmarks/
+
+# Coverage reports
+htmlcov/
+.coverage
+coverage.xml
+*.cover
+
+# ==================== PACKAGE MANAGERS ====================
+# Node (if using any JS tools)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==================== CUSTOM PATTERNS ====================
+# Bitriel specific
+bitriel_config/
+bitriel_state/
+bitriel_backups/
+
+# Institutional specific
+institutional_data/
+client_data/
+proprietary/
+
+# Exclude specific test files but keep test directory
+test_*.py
+!tests/test_*.py
+
+# Keep important config examples
+!config/*.example.*
+!config/config.example.yaml
+
+# Keep CI/CD files
+!.github/
+!.gitlab-ci.yml
+!.circleci/
+
+# Keep documentation
+!README.md
+!TODO.md
+!DEPLOYMENT.md
+!SCHEDULING.md
+!CLAUDE.md
+!LICENSE
+
+# ==================== LARGE FILES (Git LFS) ====================
+# Large data files
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+# Large model files
+*.bin
+*.safetensors
+
+# Media files
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# ==================== END ====================
