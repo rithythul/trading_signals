@@ -121,36 +121,39 @@ class SignalGenerator:
     
     def get_symbol_status(self, symbol: str) -> dict:
         """
-        Get detailed status information for a symbol.
+        Get current market status information for a symbol.
         
         Args:
             symbol: Stock symbol
             
         Returns:
-            Dictionary with symbol status information
+            Dictionary with symbol market information
         """
         try:
-            # Get Market Psychology state
-            state = self.psychology_engine.get_current_state(symbol)
-            
             # Get current market data
             market_data = self.data_fetcher.fetch_market_data(symbol)
+            if not market_data:
+                return {'symbol': symbol, 'error': 'No market data available'}
+            
+            current_candle = market_data.current_candle
+            prev_candle = market_data.previous_candle
+            
+            # Calculate momentum
+            momentum = ((current_candle.close - prev_candle.close) / prev_candle.close) * 100
+            
+            # Get SMA position
+            sma_position = "above" if current_candle.close > market_data.current_sma20 else "below"
+            sma_distance = abs((current_candle.close - market_data.current_sma20) / market_data.current_sma20) * 100
             
             status = {
                 'symbol': symbol,
-                'position_open': state.mp_position_open,
-                'entry_price': state.mp_entry_price,
-                'current_price': market_data.current_candle.close if market_data else None,
-                'highest_high': state.mp_highest_high_since_entry,
-                'last_higher_low': state.mp_last_higher_low,
-                'last_updated': state.last_updated,
+                'current_price': current_candle.close,
+                'momentum': momentum,
+                'sma_position': sma_position,
+                'sma_distance': sma_distance,
+                'volume': current_candle.volume,
+                'last_updated': datetime.now(),
             }
-            
-            # Calculate profit if in position
-            if state.mp_position_open and market_data:
-                current_price = market_data.current_candle.close
-                profit_percent = ((current_price - state.mp_entry_price) / state.mp_entry_price) * 100
-                status['profit_percent'] = profit_percent
             
             return status
             

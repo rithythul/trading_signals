@@ -3,9 +3,7 @@ from typing import Optional, Tuple
 from datetime import datetime
 
 from ..config.settings import get_settings
-from ..data.models import MarketData, MarketState, SignalType
-from ..state.manager import StateManager
-from ..utils.helpers import calculate_profit_percent
+from ..data.models import MarketData, SignalType
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +22,10 @@ class MarketPsychologyEngine:
     def __init__(self):
         self.settings = get_settings()
         self.psychology_config = self.settings.psychology_config
-        self.state_manager = StateManager()
     
     def analyze_symbol(self, market_data: MarketData) -> Tuple[SignalType, str]:
         """
-        Analyze market data for psychology-based signals.
+        Analyze market data for pure observation signals (no position tracking).
         
         Args:
             market_data: Market data for the symbol
@@ -37,7 +34,6 @@ class MarketPsychologyEngine:
             Tuple of (SignalType, reason_string)
         """
         symbol = market_data.symbol
-        state = self.state_manager.load_state(symbol)
         
         try:
             if len(market_data.candles) < 2:
@@ -46,35 +42,34 @@ class MarketPsychologyEngine:
             current_candle = market_data.current_candle
             prev_candle = market_data.previous_candle
             
-            # Entry logic: Fear to Greed
-            if not state.mp_position_open:
-                signal_type, reason = self._check_entry_signal(
-                    market_data, state, prev_candle, current_candle
-                )
-                if signal_type == SignalType.ALERT:
-                    self.state_manager.save_state(state)
+            # Check for BUY opportunity (Fear to Greed transition)
+            signal_type, reason = self._check_buy_opportunity(
+                market_data, prev_candle, current_candle
+            )
+            if signal_type == SignalType.ALERT:
                 return signal_type, reason
             
-            # Exit logic: Greed to Fear
-            else:
-                signal_type, reason = self._check_exit_signal(
-                    market_data, state, prev_candle, current_candle
-                )
-                self.state_manager.save_state(state)
+            # Check for SELL opportunity (Greed to Fear transition)  
+            signal_type, reason = self._check_sell_opportunity(
+                market_data, prev_candle, current_candle
+            )
+            if signal_type == SignalType.ALERT:
                 return signal_type, reason
+                
+            # Default: Hold/Monitor
+            return SignalType.HOLD, "No clear signal - monitor market"
                 
         except Exception as e:
             logger.error(f"Error analyzing {symbol}: {e}")
             return SignalType.HOLD, f"Analysis error: {str(e)}"
     
-    def _check_entry_signal(
+    def _check_buy_opportunity(
         self, 
         market_data: MarketData, 
-        state: MarketState,
         prev_candle, 
         current_candle
     ) -> Tuple[SignalType, str]:
-        """Check for Fear to Greed entry signals."""
+        """Check for Fear to Greed transition (BUY opportunity)."""
         symbol = market_data.symbol
         
         # 1. Panic Volume: Previous candle volume > 1.5x average
@@ -95,63 +90,138 @@ class MarketPsychologyEngine:
         logger.debug(f"{symbol}: Panic Volume: {is_panic_volume}, Absorption Wick: {is_absorption_wick} ({lower_wick_percent:.2%}), Confirmation: {is_confirmation}")
         
         if is_panic_volume and is_absorption_wick and is_confirmation:
-            # Enter position
-            state.mp_position_open = True
-            state.mp_entry_price = current_candle.close
-            state.mp_highest_high_since_entry = current_candle.high
-            state.mp_last_higher_low = current_candle.low
-            
-            reason = f"BUY (Psychology) - at {current_candle.close:.2f}"
+            # Determine time horizon based on asset type and volatility
+            time_horizon = self._get_time_horizon(symbol, market_data)
+            reason = f"BUY Signal - Fear to Greed transition detected at ${current_candle.close:.2f} ({time_horizon})"
             logger.info(f"{symbol}: {reason}")
             return SignalType.ALERT, reason
         
-        return SignalType.HOLD, "No entry signal"
+        return SignalType.HOLD, "No buy opportunity"
     
-    def _check_exit_signal(
+    def _check_sell_opportunity(
         self, 
         market_data: MarketData, 
-        state: MarketState,
         prev_candle, 
         current_candle
     ) -> Tuple[SignalType, str]:
-        """Check for Greed to Fear exit signals."""
+        """Check for Greed to Fear transition (SELL opportunity)."""
         symbol = market_data.symbol
         
-        # Update highest high and last higher low
-        if current_candle.high > state.mp_highest_high_since_entry:
-            state.mp_highest_high_since_entry = current_candle.high
-            state.mp_last_higher_low = current_candle.low
+        # Look for signs of market exhaustion and reversal
         
-        # Check if trade is profitable (15% minimum)
-        profit_percent = calculate_profit_percent(state.mp_entry_price, current_candle.close)
-        is_profitable = profit_percent >= self.psychology_config.profit_target_percent
+        # 1. Price momentum reversal indicators
+        is_price_declining = current_candle.close < prev_candle.close
         
-        # Check exit conditions
-        market_structure_broken = current_candle.close < state.mp_last_higher_low
-        previous_candle_low_break = current_candle.close < prev_candle.low
+        # 2. Upper wick analysis (selling pressure at highs)
+        upper_wick_percent = current_candle.upper_wick_percent()
+        has_rejection_wick = upper_wick_percent > self.psychology_config.wick_percent
         
-        logger.debug(f"{symbol}: Profitable: {is_profitable} ({profit_percent:.2%}), MS Broken: {market_structure_broken}, Prev Low Break: {previous_candle_low_break}")
+        # 3. Volume exhaustion (lower volume on potential top)
+        try:
+            # Use simple volume comparison if SMA not available
+            if hasattr(market_data, 'current_volume_sma20'):
+                current_volume_sma = market_data.current_volume_sma20
+                is_volume_declining = current_candle.volume < (current_volume_sma * 0.8)  # 20% below average
+            else:
+                # Fallback: compare with previous candle volume
+                is_volume_declining = current_candle.volume < prev_candle.volume
+        except Exception as e:
+            logger.warning(f"Volume analysis error for {symbol}: {e}")
+            is_volume_declining = False
         
-        if is_profitable and (market_structure_broken or previous_candle_low_break):
-            # Exit position
-            profit_percent_display = profit_percent * 100
-            state.mp_position_open = False
-            
-            reason = f"SELL (Psychology) - at {current_candle.close:.2f} for {profit_percent_display:.2f}% profit"
+        # 4. Check if asset is near recent highs (potential distribution zone)
+        try:
+            recent_candles = market_data.candles[-10:] if len(market_data.candles) >= 10 else market_data.candles
+            recent_high = max(candle.high for candle in recent_candles)
+            near_recent_high = current_candle.high >= (recent_high * 0.95)  # Within 5% of recent high
+        except (ValueError, IndexError) as e:
+            logger.warning(f"Recent high calculation error for {symbol}: {e}")
+            near_recent_high = False
+        
+        logger.debug(f"{symbol}: Price Declining: {is_price_declining}, Rejection Wick: {has_rejection_wick} ({upper_wick_percent:.2%}), Volume Declining: {is_volume_declining}, Near High: {near_recent_high}")
+        
+        if is_price_declining and has_rejection_wick and near_recent_high:
+            # Determine time horizon based on asset type and market conditions
+            time_horizon = self._get_time_horizon(symbol, market_data)
+            reason = f"SELL Signal - Greed to Fear transition detected at ${current_candle.close:.2f} ({time_horizon})"
             logger.info(f"{symbol}: {reason}")
             return SignalType.ALERT, reason
         
-        # Still in position
-        if is_profitable:
-            return SignalType.HOLD, f"Holding profitable position (+{profit_percent * 100:.1f}%)"
-        else:
-            return SignalType.HOLD, f"Position not yet profitable ({profit_percent * 100:.1f}%)"
+        return SignalType.HOLD, "No sell opportunity"
     
-    def get_current_state(self, symbol: str) -> MarketState:
-        """Get the current Market Psychology state for a symbol."""
-        return self.state_manager.load_state(symbol)
+    def get_market_sentiment(self, market_data: MarketData) -> str:
+        """Get current market sentiment description for observational purposes."""
+        try:
+            current_candle = market_data.current_candle
+            prev_candle = market_data.previous_candle
+            
+            # Basic sentiment indicators
+            price_action = "bullish" if current_candle.close > prev_candle.close else "bearish"
+            
+            # Volume analysis
+            try:
+                volume_sma = market_data.current_volume_sma20
+                volume_status = "high" if current_candle.volume > volume_sma else "normal"
+            except:
+                volume_status = "unknown"
+            
+            # Price vs SMA
+            try:
+                sma_position = "above" if current_candle.close > market_data.current_sma20 else "below"
+                return f"Market sentiment: {price_action} with {volume_status} volume, trading {sma_position} SMA20"
+            except:
+                return f"Market sentiment: {price_action} with {volume_status} volume"
+                
+        except Exception as e:
+            return f"Unable to determine sentiment: {e}"
     
-    def reset_state(self, symbol: str) -> None:
-        """Reset the Market Psychology state for a symbol."""
-        self.state_manager.delete_state(symbol)
-        logger.info(f"Reset Market Psychology state for {symbol}")
+    def _get_time_horizon(self, symbol: str, market_data: MarketData) -> str:
+        """Determine time horizon based on asset type, volatility, and market conditions."""
+        try:
+            current_candle = market_data.current_candle
+            
+            # Asset type classification
+            is_crypto = "-USD" in symbol
+            is_etf = symbol in ["SPY", "GLD", "AGQ"]
+            is_stock = not is_crypto and not is_etf
+            
+            # Volatility analysis (using trailing stop as proxy)
+            from ..config.symbols import get_trailing_stop_percent
+            trailing_stop = get_trailing_stop_percent(symbol)
+            risk_percent = (1 - trailing_stop) * 100
+            
+            # Volume intensity
+            try:
+                volume_sma = market_data.previous_volume_sma20
+                volume_intensity = current_candle.volume / volume_sma if volume_sma > 0 else 1
+            except:
+                volume_intensity = 1
+            
+            # Price momentum intensity
+            prev_candle = market_data.previous_candle
+            momentum = abs((current_candle.close - prev_candle.close) / prev_candle.close) * 100
+            
+            # Time horizon decision logic
+            
+            # SHORT TERM (1-7 days): High volatility + high momentum + crypto
+            if (is_crypto and risk_percent >= 20 and momentum > 2.0) or volume_intensity > 3:
+                return "Short-term"
+            
+            # LONG TERM (3-12 months): Low volatility + stable assets + gradual moves  
+            elif (is_etf and risk_percent <= 15 and momentum < 1.0) or symbol == "SPY":
+                return "Long-term"
+            
+            # MEDIUM TERM (1-8 weeks): Everything else
+            else:
+                return "Medium-term"
+                
+        except Exception as e:
+            logger.warning(f"Could not determine time horizon for {symbol}: {e}")
+            # Default based on asset type
+            if "-USD" in symbol:
+                return "Short-term"  # Crypto default
+            elif symbol in ["SPY", "GLD"]:
+                return "Long-term"   # Stable ETF default
+            else:
+                return "Medium-term" # General default
+    

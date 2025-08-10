@@ -275,6 +275,7 @@ def _format_daily_report(signals) -> str:
         llm_analyzer = LLMAnalyzer()
         ai_analysis = llm_analyzer.enhance_signal_report(signals)
         if ai_analysis:
+            lines.append("🤖 <b>AI Analysis:</b>")
             lines.append(ai_analysis)
     except Exception as e:
         logger.warning(f"LLM analysis failed: {e}")
@@ -442,18 +443,14 @@ def show_symbol_status(symbol: str) -> int:
             print(f"Error getting status for {symbol}: {status['error']}")
             return 1
         
-        print(f"\nStatus for {symbol}:")
-        print("-" * 40)
-        print(f"Position Open: {status['position_open']}")
-        if status['position_open']:
-            print(f"Entry Price: ${status['entry_price']:.2f}")
-            print(f"Current Price: ${status.get('current_price', 'N/A')}")
-            print(f"Highest High: ${status['highest_high']:.2f}")
-            print(f"Last Higher Low: ${status['last_higher_low']:.2f}")
-            if 'profit_percent' in status:
-                print(f"Profit: {status['profit_percent']:.2f}%")
+        print(f"\nMarket Status for {symbol}:")
+        print("-" * 50)
+        print(f"Current Price: ${status['current_price']:,.2f}")
+        print(f"Momentum: {status['momentum']:+.2f}%")
+        print(f"SMA Position: {status['sma_position']} by {status['sma_distance']:.1f}%")
+        print(f"Volume: {status['volume']:,}")
         print(f"Last Updated: {status['last_updated']}")
-        print("-" * 40)
+        print("-" * 50)
         
         return 0
         

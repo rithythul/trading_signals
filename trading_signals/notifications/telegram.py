@@ -8,6 +8,7 @@ from ..config.settings import get_settings
 from ..data.models import TradingSignal, SignalType
 from .base import NotificationService
 from ..ai.llm_analyzer import LLMAnalyzer
+from ..signals.generator import SignalGenerator
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ class TelegramNotifier(NotificationService):
         self.parse_mode = self.settings.notification_config.telegram.parse_mode
         self.base_url = f"https://api.telegram.org/bot{self.bot_token}"
         self.llm_analyzer = LLMAnalyzer()
+        self._signal_generator = None  # Lazy loading
         
         if not self.bot_token or not self.chat_id:
             logger.warning("Telegram bot token or chat ID not configured")
@@ -239,7 +241,7 @@ class TelegramNotifier(NotificationService):
     
     def _format_alert_message(self, signals: List[TradingSignal]) -> str:
         """Format ONLY actionable BUY/SELL signals for immediate alerts."""
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        timestamp = datetime.now().strftime("%H:%M")
         
         # Categorize actionable signals
         buy_signals = [s for s in signals if "BUY" in s.reason]
@@ -251,33 +253,290 @@ class TelegramNotifier(NotificationService):
         if buy_signals:
             lines.append("🟢 <b>BUY SIGNALS:</b>")
             for signal in buy_signals:
-                lines.append(f"  🟢 <b>{signal.symbol}</b> ${signal.current_price:,.2f}")
-                lines.append(f"     Stop: ${signal.advisory_stop_loss:,.2f}")
-                lines.append(f"     └─ Entry Signal: Market Psychology")
+                risk_pct = (1 - signal.trailing_stop_percent) * 100
+                time_horizon = self._extract_time_horizon(signal.reason)
+                time_emoji = self._get_time_emoji(time_horizon)
+                
+                lines.append(f"• <b>{signal.symbol}</b> ${signal.current_price:,.2f}")
+                lines.append(f"  Stop: ${signal.advisory_stop_loss:,.2f} | {time_emoji} {time_horizon}")
             lines.append("")
         
         if sell_signals:
             lines.append("🔴 <b>SELL SIGNALS:</b>")
             for signal in sell_signals:
-                # Extract profit info if available
-                profit_info = ""
-                if "profit" in signal.reason:
-                    import re
-                    profit_match = re.search(r'([+-]?\d+\.\d+)%', signal.reason)
-                    if profit_match:
-                        profit_info = f" (+{profit_match.group(1)}%)"
+                time_horizon = self._extract_time_horizon(signal.reason)
+                time_emoji = self._get_time_emoji(time_horizon)
                 
-                lines.append(f"  🔴 <b>{signal.symbol}</b> ${signal.current_price:,.2f}{profit_info}")
-                lines.append(f"     └─ Exit Signal: Market Psychology")
+                lines.append(f"• <b>{signal.symbol}</b> ${signal.current_price:,.2f}")
+                lines.append(f"  {time_emoji} {time_horizon}")
             lines.append("")
-        
-        lines.append("⚡ <b>ACTION REQUIRED</b> ⚡")
         
         # Add LLM analysis if available
         ai_analysis = self.llm_analyzer.enhance_signal_report(signals)
         if ai_analysis:
+            lines.append("🤖 <b>AI MARKET ANALYSIS:</b>")
+            lines.append("")
             lines.append(ai_analysis)
+            lines.append("")
         
-        lines.append("🤖 Bitriel Market Psychology Engine")
+        lines.append("⚡ <i>By Bitriel Market Psychology Engine</i>")
         
         return "\n".join(lines)
+    
+    def _extract_time_horizon(self, reason: str) -> str:
+        """Extract time horizon from signal reason."""
+        if "Short-term" in reason:
+            return "Short"
+        elif "Long-term" in reason:
+            return "Long"
+        elif "Medium-term" in reason:
+            return "Med"
+        else:
+            return "Med"  # Default
+    
+    def _get_time_emoji(self, time_horizon: str) -> str:
+        """Get appropriate emoji for time horizon."""
+        time_emojis = {
+            "Short": "⚡",   # 1-7 days
+            "Med": "📅",     # 1-8 weeks  
+            "Long": "🗓️"     # 3-12 months
+        }
+        return time_emojis.get(time_horizon, "📅")
+    
+    @property
+    def signal_generator(self) -> SignalGenerator:
+        """Lazy load signal generator to avoid circular imports."""
+        if self._signal_generator is None:
+            self._signal_generator = SignalGenerator()
+        return self._signal_generator
+    
+    def handle_command(self, command: str) -> Optional[str]:
+        """
+        Handle Telegram bot commands.
+        
+        Args:
+            command: Command text (e.g., '/status', '/help')
+            
+        Returns:
+            Response message or None
+        """
+        try:
+            command = command.strip().lower()
+            
+            if command == '/help' or command == '/start':
+                return self._format_help_message()
+            elif command == '/status':
+                return self._format_status_message()
+            elif command == '/portfolio':
+                return self._format_portfolio_message()
+            elif command == '/performance':
+                return self._format_performance_message()
+            elif command.startswith('/explain '):
+                symbol = command.replace('/explain ', '').upper()
+                return self._format_symbol_explanation(symbol)
+            elif command == '/risk':
+                return self._format_risk_guide()
+            elif command == '/next':
+                return self._format_next_signals()
+            else:
+                return "❓ Unknown command. Use /help to see available commands."
+                
+        except Exception as e:
+            logger.error(f"Error handling command '{command}': {e}")
+            return "❌ Error processing command. Please try again."
+    
+    def _format_help_message(self) -> str:
+        """Format help/commands message."""
+        return """🤖 <b>Bitriel Trading Bot Commands:</b>
+
+📊 <b>Market Commands:</b>
+/status - Current market overview
+/portfolio - Active positions summary
+/next - Upcoming signal opportunities
+
+📈 <b>Analysis Commands:</b>
+/explain [SYMBOL] - Explain specific signal
+/performance - Track record & statistics
+/risk - Position sizing guide
+
+ℹ️ <b>Info:</b>
+/help - Show this message
+
+⚡ <i>All signals are observational - no positions tracked automatically</i>"""
+    
+    def _format_status_message(self) -> str:
+        """Format current market status."""
+        try:
+            # Get all current signals
+            signals = self.signal_generator.generate_all_signals()
+            
+            buy_signals = [s for s in signals if s.is_buy_signal]
+            sell_signals = [s for s in signals if s.is_sell_signal]
+            crypto_signals = [s for s in signals if s.is_crypto]
+            traditional_signals = [s for s in signals if not s.is_crypto]
+            
+            lines = [f"📊 <b>MARKET STATUS - {datetime.now().strftime('%H:%M')}</b>"]
+            lines.append("")
+            
+            # Active opportunities
+            if buy_signals or sell_signals:
+                lines.append("🎯 <b>ACTIVE OPPORTUNITIES:</b>")
+                for signal in buy_signals:
+                    lines.append(f"  🟢 {signal.symbol} @ ${signal.current_price:,.2f} (BUY)")
+                for signal in sell_signals:
+                    lines.append(f"  🔴 {signal.symbol} @ ${signal.current_price:,.2f} (SELL)")
+                lines.append("")
+            
+            # Market composition
+            lines.append("📈 <b>MONITORING:</b>")
+            lines.append(f"  • Total Assets: {len(signals)}")
+            lines.append(f"  • Crypto: {len(crypto_signals)} | Traditional: {len(traditional_signals)}")
+            lines.append(f"  • Active Signals: {len(buy_signals + sell_signals)}")
+            lines.append("")
+            
+            # Top movers - safely extract momentum data
+            try:
+                momentum_signals = []
+                for s in signals:
+                    if 'Momentum: ' in s.reason:
+                        try:
+                            momentum_str = s.reason.split('Momentum: ')[1].split('%')[0]
+                            momentum_val = abs(float(momentum_str))
+                            momentum_signals.append((s, momentum_val))
+                        except (ValueError, IndexError):
+                            continue
+                
+                # Sort by momentum and take top 3
+                momentum_signals = sorted(momentum_signals, key=lambda x: x[1], reverse=True)[:3]
+                
+                if momentum_signals:
+                    lines.append("🔥 <b>TOP MOVERS:</b>")
+                    for signal, momentum_val in momentum_signals:
+                        momentum_str = signal.reason.split('Momentum: ')[1].split('%')[0]
+                        lines.append(f"  • {signal.symbol}: {momentum_str}%")
+            except Exception as e:
+                logger.warning(f"Error calculating top movers: {e}")
+            
+            return "\n".join(lines)
+            
+        except Exception as e:
+            logger.error(f"Error formatting status: {e}")
+            return "❌ Unable to fetch market status. Please try again."
+    
+    def _format_portfolio_message(self) -> str:
+        """Format portfolio overview message."""
+        return """💼 <b>PORTFOLIO OVERVIEW</b>
+
+📊 <b>Current Mode:</b> Observation Only
+⚡ No positions tracked automatically
+
+🎯 <b>Signal Summary:</b>
+Use /status for current opportunities
+Use /next for upcoming signals
+Use /explain [SYMBOL] for detailed analysis
+
+💡 <b>Risk Management:</b>
+• Crypto: 15-25% stop loss
+• ETFs: 6-20% stop loss  
+• Stocks: 6-25% stop loss
+
+🔍 <b>Next Steps:</b>
+Monitor alerts for BUY/SELL signals
+Review AI insights for market context"""
+    
+    def _format_performance_message(self) -> str:
+        """Format performance tracking message."""
+        timestamp = datetime.now().strftime("%Y-%m-%d")
+        
+        return f"""📈 <b>PERFORMANCE TRACKING</b>
+
+📅 <b>Period:</b> {timestamp}
+🎯 <b>Mode:</b> Signal Generation Only
+
+⚡ <b>Bitriel Psychology Engine:</b>
+• Fear/Greed detection active
+• Volume surge monitoring
+• Price reversal confirmation
+
+📊 <b>Coverage:</b>
+• 9 Cryptocurrencies (24/7)
+• 3 ETFs (Market hours)
+• 1 Stock (Market hours)
+
+💡 <b>Note:</b> Performance tracking available when position management is enabled"""
+    
+    def _format_symbol_explanation(self, symbol: str) -> str:
+        """Format explanation for a specific symbol."""
+        try:
+            # Get current status for the symbol
+            status = self.signal_generator.get_symbol_status(symbol)
+            
+            if 'error' in status:
+                return f"❌ Unable to analyze {symbol}: {status['error']}"
+            
+            lines = [f"🔍 <b>{symbol} ANALYSIS</b>"]
+            lines.append("")
+            lines.append(f"💰 <b>Price:</b> ${status['current_price']:,.2f}")
+            lines.append(f"📊 <b>Momentum:</b> {status['momentum']:+.1f}%")
+            lines.append(f"📈 <b>SMA Position:</b> {status['sma_position']} by {status['sma_distance']:.1f}%")
+            lines.append(f"📊 <b>Volume:</b> {status['volume']:,}")
+            lines.append("")
+            lines.append("💡 <b>Psychology Engine Analysis:</b>")
+            lines.append("Monitoring for fear/greed transitions")
+            lines.append("Watching volume spikes and price reversals")
+            
+            return "\n".join(lines)
+            
+        except Exception as e:
+            logger.error(f"Error explaining {symbol}: {e}")
+            return f"❌ Unable to analyze {symbol}. Symbol may not be tracked."
+    
+    def _format_risk_guide(self) -> str:
+        """Format risk management guide."""
+        return """🛡️ <b>RISK MANAGEMENT GUIDE</b>
+
+📊 <b>Position Sizing by Asset Class:</b>
+
+🟢 <b>LOW RISK (6% stop):</b>
+• SPY - S&P 500 ETF
+• Conservative allocation
+
+🟡 <b>MEDIUM RISK (10-20% stop):</b>  
+• GLD - Gold ETF
+• AGQ - Silver ETF
+• CDE - Mining stock
+
+🔴 <b>HIGH RISK (15-25% stop):</b>
+• BTC-USD, ETH-USD (Major crypto)
+• SOL, BNB, DOT (Alt coins)
+• SEI, NEAR, MX, LDO (Small caps)
+
+💡 <b>Psychology Engine Stops:</b>
+Automatically calculated based on asset volatility
+Never risk more than comfortable losing
+
+⚡ <b>Risk Formula:</b>
+Position Size = Risk Amount ÷ (Entry - Stop Loss)"""
+    
+    def _format_next_signals(self) -> str:
+        """Format upcoming signals message."""
+        timestamp = datetime.now().strftime('%H:%M')
+        
+        return f"""⏰ <b>NEXT SIGNALS - {timestamp}</b>
+
+🔍 <b>Scanning Schedule:</b>
+• Crypto: Continuous (24/7)
+• Traditional: Market hours only
+
+🎯 <b>Watch List:</b>
+Currently monitoring 13 assets for:
+• Volume surge patterns
+• Fear/greed transitions  
+• Price reversal confirmations
+
+📊 <b>Next Update:</b> ~{timestamp[:-2]}{str(int(timestamp[-2:]) + 15).zfill(2)}
+(Updates every ~15 minutes during active periods)
+
+💡 <b>Alert Triggers:</b>
+Only BUY/SELL signals sent automatically
+Use /status for current market state"""

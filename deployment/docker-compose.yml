@@ -82,6 +82,24 @@ services:
         fi;
       done"
 
+  # Local LLM service for AI-enhanced analysis
+  ollama:
+    image: ollama/ollama:latest
+    container_name: trading-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ./ollama:/root/.ollama
+    restart: unless-stopped
+    networks:
+      - trading-network
+    # Pull and keep the trading analysis model
+    command: >
+      sh -c "ollama serve &
+      sleep 10 &&
+      ollama pull qwen2.5-coder:7b &&
+      wait"
+
 networks:
   trading-network:
     driver: bridge

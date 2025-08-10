@@ -21,7 +21,8 @@ class LLMAnalyzer:
     def __init__(self, model_name: str = "qwen2.5-coder:7b"):
         self.settings = get_settings()
         self.model_name = model_name
-        self.base_url = "http://localhost:11434"
+        # Try Docker service first, fallback to localhost
+        self.base_url = "http://trading-ollama:11434" if self._is_docker_env() else "http://localhost:11434"
         self.enabled = self._check_ollama_availability()
         
         if not self.enabled:
@@ -50,7 +51,7 @@ class LLMAnalyzer:
             analysis = self._generate_market_analysis(market_context)
             
             if analysis:
-                return f"\n🤖 <b>AI Market Analysis:</b>\n{analysis}\n"
+                return analysis
             else:
                 return ""
                 
@@ -69,11 +70,11 @@ class LLMAnalyzer:
         positions = [s for s in holds if "profitable" in s.reason]
         monitoring = [s for s in holds if "No entry signal" in s.reason]
         
-        # Extract market metrics
+        # Extract market metrics for observation mode
         context = {
             "timestamp": datetime.now().isoformat(),
             "total_assets": len(signals),
-            "market_signals": {
+            "market_opportunities": {
                 "buy_count": len(buy_signals),
                 "sell_count": len(sell_signals),
                 "buy_assets": [{"symbol": s.symbol, "price": s.current_price, 
@@ -81,12 +82,11 @@ class LLMAnalyzer:
                 "sell_assets": [{"symbol": s.symbol, "price": s.current_price, 
                                "reason": s.reason} for s in sell_signals]
             },
-            "positions": {
-                "active_count": len(positions),
-                "assets": [{"symbol": s.symbol, "status": s.reason} for s in positions]
+            "monitoring": {
+                "hold_count": len(holds),
+                "monitoring_count": len(monitoring)
             },
-            "market_sentiment": {
-                "monitoring_count": len(monitoring),
+            "market_composition": {
                 "crypto_count": len([s for s in signals if "-USD" in s.symbol]),
                 "traditional_count": len([s for s in signals if "-USD" not in s.symbol])
             }
@@ -108,10 +108,10 @@ class LLMAnalyzer:
                     "options": {
                         "temperature": 0.3,
                         "top_p": 0.9,
-                        "max_tokens": 300
+                        "max_tokens": 500
                     }
                 },
-                timeout=30
+                timeout=60
             )
             
             if response.status_code == 200:
@@ -131,30 +131,48 @@ class LLMAnalyzer:
     
     def _build_analysis_prompt(self, context: Dict) -> str:
         """Build analysis prompt for the LLM."""
-        buy_count = context["market_signals"]["buy_count"]
-        sell_count = context["market_signals"]["sell_count"]
+        buy_count = context["market_opportunities"]["buy_count"]
+        sell_count = context["market_opportunities"]["sell_count"]
         total_assets = context["total_assets"]
-        positions = context["positions"]["active_count"]
+        hold_count = context["monitoring"]["hold_count"]
         
-        buy_assets = [asset["symbol"] for asset in context["market_signals"]["buy_assets"]]
-        sell_assets = [asset["symbol"] for asset in context["market_signals"]["sell_assets"]]
+        buy_assets = [asset["symbol"] for asset in context["market_opportunities"]["buy_assets"]]
+        sell_assets = [asset["symbol"] for asset in context["market_opportunities"]["sell_assets"]]
         
-        prompt = f"""You are a professional trading analyst. Analyze this market snapshot and provide a concise 2-3 sentence insight for traders.
+        # Extract specific asset details for deeper analysis
+        buy_details = []
+        for asset in context["market_opportunities"]["buy_assets"]:
+            if "Short-term" in asset["reason"]:
+                buy_details.append(f"{asset['symbol']} (short-term opportunity)")
+            elif "Long-term" in asset["reason"]:
+                buy_details.append(f"{asset['symbol']} (long-term play)")
+            else:
+                buy_details.append(f"{asset['symbol']} (medium-term)")
+                
+        sell_details = []
+        for asset in context["market_opportunities"]["sell_assets"]:
+            if "Short-term" in asset["reason"]:
+                sell_details.append(f"{asset['symbol']} (quick exit)")
+            elif "Long-term" in asset["reason"]:
+                sell_details.append(f"{asset['symbol']} (position close)")
+            else:
+                sell_details.append(f"{asset['symbol']} (take profit)")
+        
+        prompt = f"""You are a professional trading analyst. Analyze this market snapshot and provide clear, actionable insights for traders.
 
-Market Data:
+Current Market State:
 - Total Assets Monitored: {total_assets}
-- Buy Signals: {buy_count} ({', '.join(buy_assets) if buy_assets else 'None'})
-- Sell Signals: {sell_count} ({', '.join(sell_assets) if sell_assets else 'None'})
-- Open Positions: {positions}
-- Crypto Assets: {context["market_sentiment"]["crypto_count"]}
-- Traditional Assets: {context["market_sentiment"]["traditional_count"]}
+- Active Buy Signals: {buy_count} ({', '.join(buy_details) if buy_details else 'None'})
+- Active Sell Signals: {sell_count} ({', '.join(sell_details) if sell_details else 'None'})
+- Monitoring: {hold_count} assets
+- Market Mix: {context["market_composition"]["crypto_count"]} crypto, {context["market_composition"]["traditional_count"]} traditional
 
-Provide a brief, actionable market insight focusing on:
-1. Overall market sentiment
-2. Key opportunities or risks
-3. Strategic recommendation
+Task: Provide a 3-4 sentence analysis covering:
+1. Market sentiment assessment 
+2. Specific actionable recommendation
+3. Risk/timing consideration
 
-Keep response under 200 words, professional tone, suitable for Telegram message."""
+Focus on clarity and practical trading guidance. Be direct and specific about what traders should consider doing."""
 
         return prompt
     
@@ -163,17 +181,34 @@ Keep response under 200 words, professional tone, suitable for Telegram message.
         if not analysis:
             return ""
         
-        # Clean up the analysis
+        # Clean up the analysis and structure it better
         lines = analysis.split('\n')
         formatted_lines = []
+        section_count = 1
         
         for line in lines:
             line = line.strip()
             if line:
-                # Bold key phrases
-                if any(keyword in line.lower() for keyword in ['bullish', 'bearish', 'opportunity', 'risk', 'caution']):
-                    line = f"<i>{line}</i>"
-                formatted_lines.append(f"  • {line}")
+                # Check if it's a clear section (sentence-level analysis)
+                if ('sentiment' in line.lower() or 'assessment' in line.lower()) and section_count == 1:
+                    formatted_lines.append(f"<b>📊 Market Sentiment:</b>")
+                    formatted_lines.append(f"  {line}")
+                    formatted_lines.append("")
+                    section_count += 1
+                elif ('recommendation' in line.lower() or 'actionable' in line.lower()) and section_count == 2:
+                    formatted_lines.append(f"<b>💡 Trading Recommendation:</b>")
+                    formatted_lines.append(f"  {line}")
+                    formatted_lines.append("")
+                    section_count += 1
+                elif ('risk' in line.lower() or 'timing' in line.lower()) and section_count == 3:
+                    formatted_lines.append(f"<b>⚠️ Risk & Timing:</b>")
+                    formatted_lines.append(f"  {line}")
+                    section_count += 1
+                else:
+                    # Generic formatting for sentences
+                    if any(keyword in line.lower() for keyword in ['bullish', 'bearish', 'opportunity', 'caution']):
+                        line = f"<i>{line}</i>"
+                    formatted_lines.append(f"  {line}")
         
         return '\n'.join(formatted_lines) if formatted_lines else analysis
     
@@ -236,3 +271,11 @@ Provide a brief, clear explanation of what this signal means and why it occurred
                 
         except Exception as e:
             return {"status": "error", "error": str(e)}
+    
+    def _is_docker_env(self) -> bool:
+        """Check if running in Docker environment."""
+        try:
+            import os
+            return os.path.exists('/.dockerenv') or 'HOSTNAME' in os.environ
+        except Exception:
+            return False
