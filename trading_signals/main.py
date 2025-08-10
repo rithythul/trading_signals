@@ -15,6 +15,7 @@ from .utils.logging import setup_logging, get_logger
 from .config.settings import get_settings
 from .signals.generator import SignalGenerator
 from .notifications.telegram import TelegramNotifier
+from .ai.llm_analyzer import LLMAnalyzer
 
 logger = get_logger(__name__)
 
@@ -268,6 +269,16 @@ def _format_daily_report(signals) -> str:
     lines.append(f"  • 📈 Open Positions: {len(positions)}")
     lines.append(f"  • ⏳ Monitoring: {len(monitoring)}")
     lines.append("")
+    
+    # Add LLM market analysis for daily reports
+    try:
+        llm_analyzer = LLMAnalyzer()
+        ai_analysis = llm_analyzer.enhance_signal_report(signals)
+        if ai_analysis:
+            lines.append(ai_analysis)
+    except Exception as e:
+        logger.warning(f"LLM analysis failed: {e}")
+    
     lines.append(f"🤖 <i>Next report in 12 hours</i>")
     lines.append(f"⚡ Powered by Bitriel Market Psychology Engine")
     

@@ -7,6 +7,7 @@ from datetime import datetime
 from ..config.settings import get_settings
 from ..data.models import TradingSignal, SignalType
 from .base import NotificationService
+from ..ai.llm_analyzer import LLMAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ class TelegramNotifier(NotificationService):
         self.chat_id = self.settings.telegram_chat_id
         self.parse_mode = self.settings.notification_config.telegram.parse_mode
         self.base_url = f"https://api.telegram.org/bot{self.bot_token}"
+        self.llm_analyzer = LLMAnalyzer()
         
         if not self.bot_token or not self.chat_id:
             logger.warning("Telegram bot token or chat ID not configured")
@@ -270,6 +272,12 @@ class TelegramNotifier(NotificationService):
             lines.append("")
         
         lines.append("⚡ <b>ACTION REQUIRED</b> ⚡")
+        
+        # Add LLM analysis if available
+        ai_analysis = self.llm_analyzer.enhance_signal_report(signals)
+        if ai_analysis:
+            lines.append(ai_analysis)
+        
         lines.append("🤖 Bitriel Market Psychology Engine")
         
         return "\n".join(lines)

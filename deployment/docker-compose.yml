@@ -18,13 +18,14 @@ services:
     restart: unless-stopped
     networks:
       - trading-network
-    # Scheduled execution - runs every UPDATE_INTERVAL seconds
+    # Smart monitoring - sends alerts only when BUY/SELL signals arise
     command: >
-      sh -c "echo 'Starting Trading Signals Service...' &&
+      sh -c "echo 'Starting Smart Trading Signals Service...' &&
+      echo 'Monitoring for actionable signals only...' &&
       while true; do
-        echo '\n[`date`] Running signal analysis...';
+        echo '\n[`date`] Scanning for BUY/SELL signals...';
         python -m trading_signals;
-        echo 'Analysis complete. Sleeping for ${UPDATE_INTERVAL:-3600} seconds...';
+        echo 'Scan complete. Sleeping for ${UPDATE_INTERVAL:-3600} seconds...';
         sleep ${UPDATE_INTERVAL:-3600};
       done"
     
