@@ -13,6 +13,19 @@ An advanced Python-based trading signal generation system powered by the **Bitri
 - **Multiple Report Types**: Daily, Compact, and Market Overview
 - **Easy Management**: Simple `run_trading.sh` script for all operations
 
+## Project Structure
+
+```
+trading_signals/        # Core trading application
+config/                # Configuration files  
+deployment/            # Docker & deployment files
+scripts/               # Standalone scripts
+utilities/             # Helper tools
+tests/                 # Test suite
+docs/                  # Documentation
+data/                  # Runtime data & logs
+```
+
 ## Quick Start
 
 ### Prerequisites

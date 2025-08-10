@@ -25,19 +25,26 @@ class TelegramNotifier(NotificationService):
             logger.warning("Telegram bot token or chat ID not configured")
     
     def send_signals(self, signals: List[TradingSignal]) -> bool:
-        """Send trading signals to Telegram."""
+        """Send trading signals to Telegram - ONLY for BUY/SELL alerts."""
         if not signals:
             return True
         
+        # Filter for only actionable signals (BUY/SELL alerts)
+        actionable_signals = [s for s in signals if s.signal_type == SignalType.ALERT]
+        
+        if not actionable_signals:
+            logger.info("No actionable signals to send - skipping Telegram notification")
+            return True
+        
         if self.settings.test_mode:
-            logger.info("TEST MODE: Skipping Telegram notification")
+            logger.info(f"TEST MODE: Would send {len(actionable_signals)} actionable signals to Telegram")
             return True
         
         if not self._is_configured():
             logger.error("Telegram not properly configured")
             return False
         
-        message = self._format_signals_message(signals)
+        message = self._format_alert_message(actionable_signals)
         return self.send_message(message)
     
     def send_message(self, message: str) -> bool:
@@ -227,3 +234,42 @@ class TelegramNotifier(NotificationService):
         """Send a test message to verify Telegram setup."""
         test_msg = f"🧪 Trading Signals Test - {datetime.now().strftime('%H:%M:%S')}"
         return self.send_message(test_msg)
+    
+    def _format_alert_message(self, signals: List[TradingSignal]) -> str:
+        """Format ONLY actionable BUY/SELL signals for immediate alerts."""
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        
+        # Categorize actionable signals
+        buy_signals = [s for s in signals if "BUY" in s.reason]
+        sell_signals = [s for s in signals if "SELL" in s.reason]
+        
+        lines = [f"🚨 <b>TRADING ALERT - {timestamp}</b>"]
+        lines.append("")
+        
+        if buy_signals:
+            lines.append("🟢 <b>BUY SIGNALS:</b>")
+            for signal in buy_signals:
+                lines.append(f"  🟢 <b>{signal.symbol}</b> ${signal.current_price:,.2f}")
+                lines.append(f"     Stop: ${signal.advisory_stop_loss:,.2f}")
+                lines.append(f"     └─ Entry Signal: Market Psychology")
+            lines.append("")
+        
+        if sell_signals:
+            lines.append("🔴 <b>SELL SIGNALS:</b>")
+            for signal in sell_signals:
+                # Extract profit info if available
+                profit_info = ""
+                if "profit" in signal.reason:
+                    import re
+                    profit_match = re.search(r'([+-]?\d+\.\d+)%', signal.reason)
+                    if profit_match:
+                        profit_info = f" (+{profit_match.group(1)}%)"
+                
+                lines.append(f"  🔴 <b>{signal.symbol}</b> ${signal.current_price:,.2f}{profit_info}")
+                lines.append(f"     └─ Exit Signal: Market Psychology")
+            lines.append("")
+        
+        lines.append("⚡ <b>ACTION REQUIRED</b> ⚡")
+        lines.append("🤖 Bitriel Market Psychology Engine")
+        
+        return "\n".join(lines)

@@ -1,0 +1,86 @@
+services:
+  # Main trading signals service with scheduled runs
+  trading-signals:
+    build: .
+    image: trading-signals:latest
+    container_name: trading-signals
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - DATA_PATH=/app/data
+      - TEST_MODE=${TEST_MODE:-false}
+      - UPDATE_INTERVAL=${UPDATE_INTERVAL:-3600}
+    volumes:
+      - ./data:/app/data:rw
+      - ./config/config.yaml:/app/config/config.yaml:ro
+      - ./logs:/app/logs:rw
+    restart: unless-stopped
+    networks:
+      - trading-network
+    # Scheduled execution - runs every UPDATE_INTERVAL seconds
+    command: >
+      sh -c "echo 'Starting Trading Signals Service...' &&
+      while true; do
+        echo '\n[`date`] Running signal analysis...';
+        python -m trading_signals;
+        echo 'Analysis complete. Sleeping for ${UPDATE_INTERVAL:-3600} seconds...';
+        sleep ${UPDATE_INTERVAL:-3600};
+      done"
+    
+  # One-time run service for testing or manual execution
+  trading-signals-oneshot:
+    build: .
+    image: trading-signals:latest
+    container_name: trading-signals-oneshot
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - DATA_PATH=/app/data
+      - TEST_MODE=${TEST_MODE:-false}
+    volumes:
+      - ./data:/app/data:rw
+      - ./config/config.yaml:/app/config/config.yaml:ro
+      - ./logs:/app/logs:rw
+    profiles:
+      - oneshot
+    networks:
+      - trading-network
+    command: python -m trading_signals
+
+  # Daily report generator (runs at specific times)
+  trading-signals-reporter:
+    build: .
+    image: trading-signals:latest
+    container_name: trading-signals-reporter
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - DATA_PATH=/app/data
+      - TEST_MODE=${TEST_MODE:-false}
+    volumes:
+      - ./data:/app/data:rw
+      - ./config/config.yaml:/app/config/config.yaml:ro
+      - ./logs:/app/logs:rw
+    profiles:
+      - reporter
+    networks:
+      - trading-network
+    command: >
+      sh -c "echo 'Starting Daily Reporter Service...' &&
+      while true; do
+        current_hour=$$(date +%H);
+        if [ $$current_hour -eq 07 ] || [ $$current_hour -eq 21 ]; then
+          echo '[`date`] Sending daily report...';
+          python -m trading_signals --daily-report;
+          sleep 3600;
+        else
+          sleep 1800;
+        fi;
+      done"
+
+networks:
+  trading-network:
+    driver: bridge

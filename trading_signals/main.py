@@ -223,62 +223,136 @@ def _format_daily_report(signals) -> str:
     from datetime import datetime
     from .data.models import SignalType
     
-    # Group signals by type
-    alerts = [s for s in signals if s.signal_type == SignalType.ALERT]
-    holds = [s for s in signals if s.signal_type == SignalType.HOLD]
-    
-    # Further categorize holds
-    positions = [h for h in holds if "profitable" in h.reason or "not yet profitable" in h.reason]
-    monitoring = [h for h in holds if h.reason == "No entry signal"]
-    
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     
     lines = [f"📊 <b>Trading Signals Daily Report - {timestamp}</b>"]
     lines.append(f"📈 <i>Market Psychology Engine Analysis</i>")
     lines.append("")
     
-    if alerts:
-        lines.append(f"🚨 <b>ACTIVE SIGNALS ({len(alerts)}):</b>")
-        for signal in alerts:
-            emoji = "🟢" if "BUY" in signal.reason else "🔴" if "SELL" in signal.reason else "🔔"
-            lines.append(f"  {emoji} <b>{signal.symbol}</b> ${signal.current_price:,.2f} | Stop: ${signal.advisory_stop_loss:,.2f}")
-            lines.append(f"     └─ {signal.reason}")
+    # Show ALL assets with their individual signals
+    lines.append(f"📋 <b>ALL ASSETS ({len(signals)}):</b>")
+    lines.append("")
+    
+    # Group by asset type for better organization
+    traditional = [s for s in signals if "-USD" not in s.symbol]
+    crypto = [s for s in signals if "-USD" in s.symbol]
+    
+    if traditional:
+        lines.append("📊 <b>STOCKS/ETFs:</b>")
+        for signal in traditional:
+            emoji = _get_signal_emoji(signal)
+            status = _get_signal_status(signal)
+            lines.append(f"  {emoji} <b>{signal.symbol}</b> ${signal.current_price:,.2f}")
+            lines.append(f"     Stop: ${signal.advisory_stop_loss:,.2f}")
+            lines.append(f"     └─ {_format_short_reason(signal)}")
         lines.append("")
     
-    if positions:
-        lines.append(f"📌 <b>OPEN POSITIONS ({len(positions)}):</b>")
-        for signal in positions:
-            emoji = "📈" if "profitable" in signal.reason and "not yet" not in signal.reason else "📉"
-            lines.append(f"  {emoji} <b>{signal.symbol}</b> ${signal.current_price:,.2f} | Stop: ${signal.advisory_stop_loss:,.2f}")
-            lines.append(f"     └─ {signal.reason}")
+    if crypto:
+        lines.append("🪙 <b>CRYPTOCURRENCIES:</b>")
+        for signal in crypto:
+            emoji = _get_signal_emoji(signal)
+            status = _get_signal_status(signal)
+            lines.append(f"  {emoji} <b>{signal.symbol}</b> ${signal.current_price:,.2f}")
+            lines.append(f"     Stop: ${signal.advisory_stop_loss:,.2f}")
+            lines.append(f"     └─ {_format_short_reason(signal)}")
         lines.append("")
     
-    if monitoring:
-        lines.append(f"⏳ <b>MONITORING ({len(monitoring)}):</b>")
-        # Group by asset type
-        traditional = [s for s in monitoring if "-USD" not in s.symbol]
-        crypto = [s for s in monitoring if "-USD" in s.symbol]
-        
-        if traditional:
-            traditional_str = ", ".join([f"<b>{s.symbol}</b>" for s in traditional])
-            lines.append(f"  📊 Stocks/ETFs: {traditional_str}")
-        
-        if crypto:
-            crypto_str = ", ".join([f"<b>{s.symbol}</b>" for s in crypto])
-            lines.append(f"  🪙 Crypto: {crypto_str}")
-        lines.append("")
+    # Summary statistics
+    alerts = [s for s in signals if s.signal_type == SignalType.ALERT]
+    positions = [s for s in signals if "profitable" in s.reason or "not yet profitable" in s.reason]
+    monitoring = [s for s in signals if s.signal_type == SignalType.HOLD and "No entry signal" in s.reason]
     
-    # Summary
-    lines.append(f"📋 <b>SUMMARY:</b>")
+    lines.append(f"📊 <b>SUMMARY:</b>")
     lines.append(f"  • Total Assets: {len(signals)}")
-    lines.append(f"  • Active Signals: {len(alerts)}")
-    lines.append(f"  • Open Positions: {len(positions)}")
-    lines.append(f"  • Monitoring: {len(monitoring)}")
+    lines.append(f"  • 🚨 Active Signals: {len(alerts)}")
+    lines.append(f"  • 📈 Open Positions: {len(positions)}")
+    lines.append(f"  • ⏳ Monitoring: {len(monitoring)}")
     lines.append("")
     lines.append(f"🤖 <i>Next report in 12 hours</i>")
     lines.append(f"⚡ Powered by Bitriel Market Psychology Engine")
     
     return "\n".join(lines)
+
+
+def _get_signal_emoji(signal):
+    """Get appropriate emoji for signal type."""
+    from .data.models import SignalType
+    
+    if signal.signal_type == SignalType.ALERT:
+        if "BUY" in signal.reason:
+            return "🟢"
+        elif "SELL" in signal.reason:
+            return "🔴"
+        else:
+            return "🔔"
+    else:  # HOLD
+        if "profitable" in signal.reason and "not yet" not in signal.reason:
+            return "📈"
+        elif "not yet profitable" in signal.reason:
+            return "📉"
+        else:
+            return "⏳"
+
+
+def _get_signal_status(signal):
+    """Get signal status text."""
+    from .data.models import SignalType
+    
+    if signal.signal_type == SignalType.ALERT:
+        if "BUY" in signal.reason:
+            return "BUY SIGNAL"
+        elif "SELL" in signal.reason:
+            return "SELL SIGNAL"
+        else:
+            return "ALERT"
+    else:  # HOLD
+        if "profitable" in signal.reason and "not yet" not in signal.reason:
+            return "OPEN POSITION"
+        elif "not yet profitable" in signal.reason:
+            return "OPEN POSITION"
+        else:
+            return "MONITORING"
+
+
+def _format_short_reason(signal):
+    """Format signal reason in a shorter format."""
+    from .data.models import SignalType
+    import re
+    
+    reason = signal.reason
+    
+    # For ALERT signals, keep the full reason but remove "Momentum:"
+    if signal.signal_type == SignalType.ALERT:
+        if "BUY" in reason or "SELL" in reason:
+            # Remove momentum part if present
+            if " | Momentum:" in reason:
+                reason = reason.split(" | Momentum:")[0]
+            return f"<i>SIGNAL</i>: {reason}"
+    
+    # For HOLD signals
+    if "Position not yet profitable" in reason or "profitable" in reason:
+        # Extract profit percentage if available
+        profit_match = re.search(r'\(([+-]?\d+\.\d+)%\)', reason)
+        if profit_match:
+            profit = profit_match.group(1)
+            return f"<i>Position</i>: {profit}%"
+        else:
+            return f"<i>Position</i>: 0.0%"
+    
+    # For monitoring (no entry signal)
+    if "No entry signal" in reason:
+        # Extract just the technical part without "Momentum:"
+        if " | " in reason:
+            technical = reason.split(" | ")[1]
+            # Remove "Momentum: " prefix
+            if technical.startswith("Momentum: "):
+                technical = technical[10:]  # Remove "Momentum: "
+            return technical
+        else:
+            return "No entry signal"
+    
+    # Fallback for any other cases
+    return reason
 
 
 def _format_compact_report(signals) -> str:
